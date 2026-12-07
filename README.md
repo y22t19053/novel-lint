@@ -2,6 +2,24 @@
 
 [![ci](https://github.com/y22t19053/novel-lint/actions/workflows/ci.yml/badge.svg)](https://github.com/y22t19053/novel-lint/actions/workflows/ci.yml)
 
+
+> **Zero-dependency two-tier prose linter: deterministic Python `stdlib` checks first, OpenAI-compatible / Grok / Ollama LLM judgment second.**
+
+### English Overview
+
+Most AI writing tools blur mechanical flaws and literary judgment into a single prompt — burning tokens, hallucinating line references, and rewriting restrained prose into purple clichés. **`novel-lint`** splits prose linting into two strict CLI stages (both pure Python 3.9+ standard library, zero `pip` dependencies, JSON + CI exit-code ready):
+
+1. **`writing_scan.py` (Deterministic, <10 ms, 0 tokens):** Regex + statistical scanner catching parallel-clause bloat, direct emotion naming, lexical repetition, and semicolon/clause overload.
+2. **`writing_check.py` (Hybrid LLM pass via `urllib`):** Sends only judgment-dependent rules (POV violations, flat/functional characterization, unearned conflict resolution) to any **OpenAI-compatible `/v1` endpoint** (Grok API, DeepSeek, OpenAI, vLLM) or local **Ollama**.
+   - **Grep-verifiable quotes:** Every finding must include an exact verbatim `"quote"` present in the source text, `"why"`, and a `"fix"` restricted to deletion/reordering (adding adjectives is forbidden).
+   - **Adversarial self-verification (enabled by default):** Re-challenges every flagged violation (*"If the author did this deliberately, why? Does the critique still hold?"*) to prune false positives before emitting confidence scores.
+
+```bash
+python writing_scan.py --file examples/chapter.txt --fail-on-violations
+python writing_check.py --file examples/chapter.txt --backend openai --api-base https://api.x.ai/v1 --model grok-3
+```
+
+---
 > 中文小说文风自检：机械可判定的交给脚本，需要判断力的交给大模型。
 
 小说「写得不好」大部分时候不是玄学，是能被说清的技术问题：一句话里塞了五个信息点、
