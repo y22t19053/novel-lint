@@ -7,10 +7,13 @@
 矛盾站不站得住）交给 writing_check.py。
 
 查这几类：
-  2. 排比堆砌    —— 60 字内三个以上「像」的比喻连排
-  4. 情绪直写    —— 「很难过 / 很开心」这类情绪词直接写出来
-  5. 元素重复    —— 同一个双字词在 200 字窗口里出现 5 次以上
-  6. 信息过载    —— 单句用「；」串起四个以上并列信息点
+  2. 排比堆砌      —— 60 字内三个以上「像」的比喻连排
+  2. 碎句号断气    —— 单段叙述（剔除引号对白后）连打 >=4 个句号且短碎句扎堆（AI 电报句号癌）
+  2. 伪口语油腻腔  —— 200 字窗口内密集堆砌通用脏话口头禅（把「去 AI 味」误做成把句子弄脏）
+  4. 情绪直写      —— 「很难过 / 很开心」这类情绪词直接写出来
+  4. 情绪堆叠      —— 感叹号密度超标
+  5. 元素重复      —— 同一个双字词在 200 字窗口里出现 5 次以上
+  6. 信息过载      —— 单句用「；」串起四个以上并列信息点
 
 用法:
   python writing_scan.py --file 章节.txt
@@ -27,7 +30,7 @@ import re
 import sys
 from pathlib import Path
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 # Windows 重定向到文件/管道时默认用 GBK，中文会变乱码
 if sys.platform == "win32":
@@ -43,6 +46,10 @@ EMOTION = (
     "难过", "开心", "害怕", "恐惧", "愤怒", "悲伤", "痛苦", "焦虑", "绝望", "兴奋", "紧张",
 )
 NEG = ("不", "没", "没有", "不是", "不会", "别", "几乎不", "说不上")
+
+# 规则 2：AI 被要求「接地气 / 口语化」时高频塞入的油腻套话脏词（偶发一处人物台词不报，扎堆才报）
+GREASY_SLANG = ("他妈的", "妈的", "老子", "牛逼", "操蛋", "狗日的", "瞎几把", "吊打")
+DIALOGUE_SPAN_RE = re.compile(r"(?:「[^」]*」|『[^』]*』|“[^”]*”)")
 
 # 高频虚词 / 通用词：出现再多也不是「元素重复」，否则整篇都是噪音。
 STOP = {
@@ -89,6 +96,60 @@ def scan_simile_run(text: str) -> list[dict]:
             seen.add(key)
             uniq.append(h)
     return uniq
+
+
+def scan_choppy_periods(text: str) -> list[dict]:
+    """规则 2：拦截 AI 常见的「碎句号断气（句号癌）」。
+
+    先剥离引号内的角色对白（短促对白不算叙述断气）；若单段叙述连打 >=4 个句号，
+    且总长 <=90 字或其中 >=3 个分句不足 8 个汉字，即判为电报式碎句号。
+    """
+    hits = []
+    for raw_para in text.splitlines():
+        para = raw_para.strip()
+        if not para:
+            continue
+        narr = DIALOGUE_SPAN_RE.sub("", para).strip()
+        p_cnt = narr.count("。")
+        if p_cnt < 4:
+            continue
+        clauses = [c.strip() for c in narr.split("。")[:-1] if c.strip()]
+        short_cnt = sum(1 for c in clauses if 0 < len(re.findall(r"[\u4e00-\u9fa5]", c)) < 8)
+        if len(narr) <= 90 or short_cnt >= 3:
+            hits.append({
+                "rule": "2. 碎句号断气",
+                "count": p_cnt,
+                "context": para[:80],
+            })
+    return hits
+
+
+def scan_greasy_slang(text: str, win: int = 200) -> list[dict]:
+    """规则 2：拦截把「去 AI 味」做成「往句子里撒通用脏话」的伪口语油腻腔。
+
+    人物偶发一句台词不报；200 字窗口内命中 >=3 次，或非对白叙述命中 >=2 次才报。
+    """
+    hits = []
+    pat = re.compile("|".join(re.escape(w) for w in GREASY_SLANG))
+    step = max(40, win // 2)
+    seen_anchors: set[int] = set()
+    for i in range(0, max(1, len(text)), step):
+        seg = text[i:i + win]
+        all_found = pat.findall(seg)
+        narr_seg = DIALOGUE_SPAN_RE.sub("", seg)
+        narr_found = pat.findall(narr_seg)
+        if len(all_found) >= 3 or len(narr_found) >= 2:
+            anchor = i // win
+            if anchor in seen_anchors:
+                continue
+            seen_anchors.add(anchor)
+            hits.append({
+                "rule": "2. 伪口语油腻腔",
+                "word": ",".join(dict.fromkeys(all_found)),
+                "count": len(all_found),
+                "context": seg[:80],
+            })
+    return hits
 
 
 def scan_repeat(text: str, win: int = 200, n: int = 5, word_len: int = 2) -> list[dict]:
@@ -140,8 +201,15 @@ def scan_exclaim(text: str) -> list[dict]:
 
 
 def scan(text: str) -> list[dict]:
-    return (scan_emotion(text) + scan_simile_run(text)
-            + scan_repeat(text) + scan_density(text) + scan_exclaim(text))
+    return (
+        scan_emotion(text)
+        + scan_simile_run(text)
+        + scan_choppy_periods(text)
+        + scan_greasy_slang(text)
+        + scan_repeat(text)
+        + scan_density(text)
+        + scan_exclaim(text)
+    )
 
 
 def read_text(path: str) -> str:
@@ -149,6 +217,18 @@ def read_text(path: str) -> str:
         return sys.stdin.read()
     text = Path(path).read_text(encoding="utf-8-sig")
     return re.sub(r"[ \t]+", "", text)
+
+
+def _display_file_label(raw_path: str) -> str:
+    if raw_path == "-":
+        return "-"
+    p = Path(raw_path)
+    if not p.is_absolute():
+        return raw_path.replace("\\", "/")
+    try:
+        return p.resolve().relative_to(Path.cwd().resolve()).as_posix()
+    except ValueError:
+        return p.name
 
 
 def main(argv=None) -> int:
@@ -190,7 +270,7 @@ def main(argv=None) -> int:
         out = re.sub(r"\.txt$", "", args.file) + ".scan.json"
 
     Path(out).write_text(
-        json.dumps({"file": args.file, "chars": len(text), "hits": hits},
+        json.dumps({"file": _display_file_label(args.file), "chars": len(text), "hits": hits},
                    ensure_ascii=False, indent=2),
         encoding="utf-8",
     )

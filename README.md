@@ -2,14 +2,13 @@
 
 [![ci](https://github.com/y22t19053/novel-lint/actions/workflows/ci.yml/badge.svg)](https://github.com/y22t19053/novel-lint/actions/workflows/ci.yml)
 
-
 > **Zero-dependency two-tier prose linter: deterministic Python `stdlib` checks first, OpenAI-compatible / Grok / Ollama LLM judgment second.**
 
 ### English Overview
 
 Most AI writing tools blur mechanical flaws and literary judgment into a single prompt — burning tokens, hallucinating line references, and rewriting restrained prose into purple clichés. **`novel-lint`** splits prose linting into two strict CLI stages (both pure Python 3.9+ standard library, zero `pip` dependencies, JSON + CI exit-code ready):
 
-1. **`writing_scan.py` (Deterministic, <10 ms, 0 tokens):** Regex + statistical scanner catching parallel-clause bloat, direct emotion naming, lexical repetition, and semicolon/clause overload.
+1. **`writing_scan.py` (Deterministic, <10 ms, 0 tokens):** Regex + statistical scanner catching parallel-clause simile bloat, telegraph "period cancer" (choppy `<8`-char clauses fracturing narration cadence), fake-colloquial profanity padding, direct emotion naming, lexical repetition, and semicolon/clause overload.
 2. **`writing_check.py` (Hybrid LLM pass via `urllib`):** Sends only judgment-dependent rules (POV violations, flat/functional characterization, unearned conflict resolution) to any **OpenAI-compatible `/v1` endpoint** (Grok API, DeepSeek, OpenAI, vLLM) or local **Ollama**.
    - **Grep-verifiable quotes:** Every finding must include an exact verbatim `"quote"` present in the source text, `"why"`, and a `"fix"` restricted to deletion/reordering (adding adjectives is forbidden).
    - **Adversarial self-verification (enabled by default):** Re-challenges every flagged violation (*"If the author did this deliberately, why? Does the critique still hold?"*) to prune false positives before emitting confidence scores.
@@ -45,7 +44,7 @@ novel-lint 把两层拆开：
 | # | 规则 | 谁查 | 能抓出来的典型句子 |
 |---|---|---|---|
 | 1 | 叙事视角越界 | 模型 | 「他不知道，此刻他妹妹正在……」 |
-| 2 | 排比堆砌 / 句式同质化 | 两边 | 「像潮水一样涨，像雾一样漫，像一场永远不会散的雨季」 |
+| 2 | 排比堆砌 / 碎句号断气 / 伪口语 | 两边 | 「像潮水一样涨，像雾一样漫，像雨季」/「晚七点半。冷雨落下。他推开门。屋里没人。」/ 靠撒「他妈的/老子」装口语 |
 | 3 | 角色扁平、功能化 | 模型 | 反派之所以是反派，只因为剧情需要一个反派 |
 | 4 | 情绪直写 | 两边 | 「他很难过。」 |
 | 5 | 元素重复 | 两边 | 一段里「味道」出现四次 |

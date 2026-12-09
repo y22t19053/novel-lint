@@ -17,6 +17,10 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      # 单元测试：确定性规则（含碎句号断气、伪口语油腻腔与干净白描零误报）
+      - name: 确定性扫描单测
+        run: python -m unittest discover -s tests -v
+
       # 示例章节里埋了错，必须扫得出来
       - name: 示例章节能被扫到
         run: python writing_scan.py --file examples/chapter.txt --quiet
